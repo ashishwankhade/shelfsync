@@ -92,4 +92,19 @@ The tests cover tenant and branch permissions, sale replays, concurrent last-uni
 
 ## Release scope
 
-Pilot checkout assumes an online register, unit quantities, a general printable receipt, and one recorded tender. Confirm tax, invoice numbering, return policy, and printer requirements for the first market before using it for live sales. Taxes and statutory invoice formatting are pending. Later work includes integrated payments and split tender, loyalty, automatic SaaS billing and platform administration, automated RetailFlow export mapping and a scanner interface, weighted goods and batch/expiry, offline sales, and advanced analytics. There is no frontend in this backend delivery.
+Pilot checkout assumes an online register, unit quantities, a general printable receipt, and one recorded tender. Confirm tax, invoice numbering, return policy, and printer requirements for the first market before using it for live sales. Taxes and statutory invoice formatting are pending. Later work includes integrated payments and split tender, loyalty, automatic SaaS billing and platform administration, automated RetailFlow export mapping and a scanner interface, weighted goods and batch/expiry, offline sales, and advanced analytics. See the frontend section below for the current browser workflows.
+
+## Frontend
+
+The React and TypeScript app in `frontend/` uses Vite, React Router, and TanStack Query. It includes the cashier register, sales history, stock lookup, and daily payment reports. Open `/demo` or use the demo on the sign-in screen to explore it with sample products and an open shift.
+
+With Node.js installed, start the local site from the repository root:
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+Open the localhost address printed by Vite. For live checkout, run the backend with `COOKIE_SECURE=false` on localhost using the setup above. Vite proxies `/api` to `http://localhost:8080`. Set `SHELFSYNC_API_ORIGIN` if the API uses another port. After provisioning an owner, create an active branch, product, and opening stock through the API. Sign in with that owner or an assigned cashier.
+
+Run `npm --prefix frontend run build` to check TypeScript and create the production bundle. Serve `frontend/dist/` over HTTPS alongside the same-origin `/api` routes and direct frontend routes to `index.html`. The live register records one tender per sale. Inventory and reporting screens are read-only in this first frontend release.

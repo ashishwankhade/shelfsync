@@ -4,3 +4,5 @@ target/
 !.env.example
 .idea/
 *.iml
+node_modules/
+frontend/dist/
