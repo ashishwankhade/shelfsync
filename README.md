@@ -34,7 +34,7 @@ List endpoints that accept an `offset` return up to 100 records at a time.
 
 | Area | Routes |
 | --- | --- |
-| Identity | `GET /auth/csrf`, `GET /auth/me`, `POST /auth/{login,logout,recover,reset,accept}` |
+| Identity | `GET /auth/csrf`, `GET /auth/me`, `POST /auth/{login,logout,recover,reset,accept}`, `GET /auth/providers`, `GET/POST /auth/google/link` |
 | Staff | `GET /staff`, `POST /staff/invite`, `POST /staff/{id}/resend`, `PUT /staff/{id}` |
 | Business and branches | `PATCH /business`, `GET/POST /branches`, `PUT /branches/{id}` |
 | Catalog | `GET/POST /categories`, `PUT /categories/{id}`, `GET/POST /products`, `GET/PUT /products/{id}` |
@@ -43,7 +43,7 @@ List endpoints that accept an `offset` return up to 100 records at a time.
 | Sales | `GET/POST /branches/{branch}/sales`, `GET /branches/{branch}/sales/{sale}`, `GET /branches/{branch}/sales/{sale}/receipt` |
 | Returns | `POST /branches/{branch}/sales/{sale}/returns`, `GET /branches/{branch}/sales/{sale}/returns/{id}` |
 | Customers | `GET/POST /customers`, `PUT /customers/{id}`, `GET /customers/{id}/sales` |
-| Transfers | `GET/POST /transfers`, `GET /transfers/{id}`, `POST /transfers/{id}/{dispatch,receive}` |
+| Transfers | `GET/POST /transfers`, `GET /transfers/{id}`, `GET /transfers/destinations`, `POST /transfers/{id}/{dispatch,receive}` |
 | Catalog import | `POST /branches/{branch}/catalog-imports/preview`, `POST /branches/{branch}/catalog-imports` |
 | Stock counts | `GET/POST /branches/{branch}/stock-counts`, `GET /branches/{branch}/stock-counts/{id}`, `POST /branches/{branch}/stock-counts/{id}/review?decision=POSTED` or `decision=REJECTED` |
 | Purchasing | `GET/POST /suppliers`, `PUT /suppliers/{id}`, `GET/POST /branches/{branch}/purchases`, `GET /branches/{branch}/purchases/{id}`, `POST /branches/{branch}/purchases/{id}/receive` |
@@ -96,7 +96,7 @@ Pilot checkout assumes an online register, unit quantities, a general printable 
 
 ## Frontend
 
-The React and TypeScript app in `frontend/` uses Vite, React Router, and TanStack Query. It includes the cashier register, sales history, stock lookup, and daily payment reports. Open `/demo` or use the demo on the sign-in screen to explore it with sample products and an open shift.
+The React and TypeScript app in `frontend/` uses Vite, React Router, and TanStack Query. It includes the public homepage, cashier register, sales and returns, catalog and import, stock management, purchasing, customer records, staff and branch management, and reports. Open `/demo` or use the demo on the sign-in screen to explore it with sample products and an open shift.
 
 With Node.js installed, start the local site from the repository root:
 
@@ -107,4 +107,31 @@ npm --prefix frontend run dev
 
 Open the localhost address printed by Vite. For live checkout, run the backend with `COOKIE_SECURE=false` on localhost using the setup above. Vite proxies `/api` to `http://localhost:8080`. Set `SHELFSYNC_API_ORIGIN` if the API uses another port. After provisioning an owner, create an active branch, product, and opening stock through the API. Sign in with that owner or an assigned cashier.
 
-Run `npm --prefix frontend run build` to check TypeScript and create the production bundle. Serve `frontend/dist/` over HTTPS alongside the same-origin `/api` routes and direct frontend routes to `index.html`. The live register records one tender per sale. Inventory and reporting screens are read-only in this first frontend release.
+Run `npm --prefix frontend run build` to check TypeScript and create the production bundle. Serve `frontend/dist/` over HTTPS alongside the same-origin `/api` routes and direct frontend routes to `index.html`. The live register records one tender per sale. For Google sign-in, also proxy the OAuth routes below.
+
+
+### Frontend layout
+
+- `frontend/src/app/` contains the app router and shared styles.
+- `frontend/src/features/` contains the public, auth, register, records, and management screens.
+- `frontend/src/shared/` contains the typed API client, common UI, forms, and query helpers.
+- `frontend/public/` contains the demo product image and the downloadable CSV template.
+
+### Google sign-in
+
+Create a **Web application** OAuth client in Google Cloud and configure its consent screen. In testing mode, add the intended Google account as a test user. [Google OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect)
+
+1. Add the exact browser-facing redirect URI, for example `http://localhost:5173/login/oauth2/code/google`. Use the same hostname and port to open ShelfSync. The production URI should use your HTTPS hostname.
+2. Set these backend environment variables before starting Spring Boot. Keep the client secret outside the repository and the frontend bundle.
+
+   ```bash
+   export PUBLIC_URL=http://localhost:5173
+   export GOOGLE_CLIENT_ID='<your Google OAuth client ID>'
+   export GOOGLE_CLIENT_SECRET='<your Google OAuth client secret>'
+   ```
+
+   The backend derives its callback from `PUBLIC_URL`. Set `GOOGLE_REDIRECT_URI` only if the callback needs a separate explicit value. Vite already proxies `/oauth2/**` and `/login/oauth2/**` to Spring Boot. Forward both paths to Spring Boot in production alongside `/api/**`.
+
+3. Sign in with your ShelfSync password, open **Account**, and choose **Link Google account**. Choose a Google account with the same verified email. After linking, **Sign in with Google** uses the existing ShelfSync staff membership and branch permissions. If a staff member has an outstanding invitation, accept it before linking.
+
+Without OAuth credentials, password sign-in remains available and the Google button is hidden. Run the PostgreSQL suite to verify account-linking rules using simulated verified identities. A real Google consent flow requires credentials and a test account.

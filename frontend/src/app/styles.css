@@ -319,3 +319,84 @@ tr:last-child td { border-bottom: 0; }
   dialog:has(.receipt-print) { position: static; width: 100%; max-height: none; padding: 0; border: 0; box-shadow: none; }
   dialog::backdrop { display: none; }
 }
+
+/* Public homepage */
+.home { max-width: 1440px; min-height: 100dvh; margin-inline: auto; padding: 0 clamp(20px, 6vw, 94px); }
+.home-header, .home-footer { min-height: 85px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.home-header { border-bottom: 1px solid var(--line); }
+.home .brand { color: var(--deep); }
+.home .brand-accent { color: var(--green); }
+.home-actions { display: flex; align-items: center; gap: 10px; }
+.home-actions .back-link { margin: 0; padding: 8px; }
+.home-hero { display: grid; grid-template-columns: 1.13fr .87fr; align-items: center; gap: clamp(28px, 6vw, 110px); padding: clamp(36px, 8vw, 108px) 0 56px; }
+.home-hero > div:first-child { animation: appear .44s both; }
+.home-hero h1 { color: var(--deep); font-size: clamp(3rem, 6.5vw, 6.55rem); line-height: .98; letter-spacing: -.075em; }
+.home-hero h1 span { color: #548367; }
+.home-hero p { font-size: clamp(1rem, 1.35vw, 1.19rem); line-height: 1.6; max-width: 520px; color: var(--muted); margin: 23px 0; }
+.home-hero .primary { min-height: 47px; padding-inline: 16px; }
+.home-visual { background: var(--deep); border-radius: 28px; padding: 15px; box-shadow: 0 20px 45px #203c3022; animation: appear .52s both; }
+.home-photos { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.home-photos .product-art { border-radius: 11px; aspect-ratio: 1.35; }
+.home-visual-label { display: flex; align-items: center; gap: 10px; color: #edf8e9; padding: 11px 3px 0; }
+.home-visual-label .bag-icon { margin: 0; height: 34px; flex-basis: 34px; }
+.home-features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 45px; }
+.home-features article { border: 1px solid var(--line); border-radius: 14px; padding: 19px; background: #fff; }
+.home-features svg { color: var(--green); margin-bottom: 9px; }
+.home-features h2 { font-size: 1rem; margin-bottom: 5px; }
+.home-features p { color: var(--muted); font-size: .87rem; line-height: 1.5; }
+.home-footer { border-top: 1px solid var(--line); color: var(--green); font-size: .85rem; }
+
+/* Manager workspaces */
+.sidebar nav { overflow-y: auto; }
+.management-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; }
+.management-toolbar > h2 { font-size: 1.12rem; margin-right: auto; }
+.section-tabs { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: #eff2ec; margin-right: auto; }
+.section-tabs button { border: 0; border-radius: 6px; padding: 8px 10px; background: transparent; color: #415749; font-size: .83rem; font-weight: 650; }
+.section-tabs button[aria-pressed=true] { color: var(--green); background: #fff; box-shadow: 0 1px 3px #1e382936; }
+.management-input, .form-stack select, .form-stack textarea {
+  min-height: 42px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit;
+}
+.management-input { font-size: .86rem; }
+.management .check-label, .form-fields .check-label { display: flex; align-items: center; gap: 6px; font-size: .86rem; }
+.management .check-label input, .form-fields .check-label input { width: 17px; min-height: 17px; accent-color: var(--green); }
+.management-empty, .management-note { border: 1px solid var(--line); border-radius: 10px; padding: 15px; background: #fff; color: var(--muted); font-size: .9rem; }
+.management-note { margin: 9px 0; }
+.management-note p { margin-top: 4px; }
+.management-note ul { margin-bottom: 0; padding-left: 20px; }
+.management-section { margin-top: 24px; }
+.management-section > h3 { font-size: 1rem; margin-bottom: 8px; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.row-actions .secondary { min-height: 35px; white-space: nowrap; }
+.form-fields { display: grid; gap: 11px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.quantity-fields, .return-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0, .55fr) auto; align-items: end; gap: 8px; }
+.return-fields { grid-template-columns: minmax(0,1fr) auto; }
+.return-fields .check-label { min-height: 42px; }
+.wide-dialog { width: min(710px, calc(100% - 24px)); }
+.account-panel { display: grid; justify-items: start; align-items: start; gap: 11px; }
+.account-panel h2 { font-size: 1.15rem; }
+.account-panel p { color: var(--muted); font-size: .86rem; }
+.cart-customer { display: flex; justify-content: space-between; align-items: center; gap: 7px; min-height: 39px; padding: 6px 15px; border: 0; border-bottom: 1px solid var(--line); background: #f8faf7; color: var(--muted); font-size: .77rem; }
+.cart-customer span:last-child { color: var(--green); font-weight: 650; }
+.customer-list { display: grid; gap: 6px; max-height: 37dvh; overflow: auto; padding: 2px 2px 5px; }
+.customer-list button { display: flex; justify-content: space-between; flex-wrap: wrap; text-align: left; }
+.customer-list button span { font-weight: 450; }
+@media (max-width: 850px) {
+  .home-hero { grid-template-columns: 1fr 1fr; gap: 23px; }
+  .home-hero h1 { font-size: clamp(2.4rem, 6vw, 4rem); }
+}
+@media (max-width: 600px) {
+  .home { padding-inline: 16px; }
+  .home-header, .home-footer { min-height: 65px; }
+  .home-header .secondary, .home-header .primary { min-height: 38px; padding-inline: 9px; }
+  .home-header .brand { font-size: 1.05rem; gap: 5px; }
+  .home-header .brand-mark { width: 29px; height: 29px; }
+  .home-hero, .home-features { grid-template-columns: 1fr; }
+  .home-hero { padding-bottom: 30px; }
+  .home-hero h1 { font-size: clamp(2.9rem, 11vw, 4.6rem); }
+  .home-features { gap: 7px; }
+  .sidebar nav { overflow-x: auto; }
+  .sidebar .nav-link { min-width: 62px; }
+  .management-toolbar .management-input { max-width: 100%; }
+}
+.discount-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: 8px; }
+.discount-field select { min-height: 42px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }

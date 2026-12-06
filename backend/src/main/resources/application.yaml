@@ -24,3 +24,7 @@ shelfsync:
   provisioning-key: ${PROVISIONING_KEY:}
   public-url: ${PUBLIC_URL:http://localhost:8080}
   mail-from: ${MAIL_FROM:shelfsync@localhost}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:${shelfsync.public-url}/login/oauth2/code/google}

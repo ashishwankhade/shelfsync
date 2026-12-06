@@ -101,6 +101,9 @@ class StockCountsApi {
     }
 
     private List<Map<String, Object>> lines(UUID id) {
-        return data.sql.queryForList("SELECT * FROM stock_count_line WHERE count_id=? ORDER BY product_id", id);
+        return data.sql.queryForList("""
+            SELECT l.*,p.name,p.sku FROM stock_count_line l JOIN product p ON p.id=l.product_id
+            WHERE l.count_id=? ORDER BY l.product_id
+            """, id);
     }
 }

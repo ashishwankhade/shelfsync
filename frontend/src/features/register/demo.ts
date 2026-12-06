@@ -1,4 +1,4 @@
-import type { Branch, CartLine, Category, Product, Shift, Staff } from './api'
+import type { Branch, CartLine, Category, Product, Shift, Staff } from '../../shared/api'
 
 export const demoStaff: Staff = { id: 'demo', business_id: 'demo', currency: 'USD', name: 'Alex Morgan', business_name: 'Greenfield Market', role: 'OWNER' }
 export const demoBranch: Branch = { id: 'demo', name: 'Downtown store', code: 'DT', zone: 'UTC', active: true }

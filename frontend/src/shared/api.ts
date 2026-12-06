@@ -33,7 +33,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, key?:
 
 export type Role = 'OWNER' | 'MANAGER' | 'CASHIER'
 export type Staff = { id: string; name: string; business_name: string; business_id: string; currency: string; role: Role }
-export type Branch = { id: string; name: string; code: string; zone: string; active: boolean }
+export type Branch = { id: string; name: string; code: string; zone: string; active: boolean; address?: string }
 export type Category = { id: string; name: string }
 export type Product = { id: string; name: string; sku: string; barcode?: string; category_id?: string; price: number; art?: number; unit?: string }
 export type Stock = { id: string; name: string; sku: string; quantity: number; threshold: number; low_stock: boolean }
@@ -51,6 +51,7 @@ export type SaleInput = {
   lines: { productId: string; quantity: number; expectedPrice: number }[]
   method: Method
   tendered?: number
+  customerId?: string
   discount?: { type: 'FIXED' | 'PERCENT'; value: number }
 }
 export type Report = { branch_id: string; business_date: string; method: Method; sales: number; refunds: number; net_sales: number; sales_count: number }

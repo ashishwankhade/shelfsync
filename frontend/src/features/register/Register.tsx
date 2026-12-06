@@ -6,14 +6,17 @@ import {
   History, LogOut, Minus, Package, Plus, Printer, ReceiptText, Search, ShoppingBag, Store, Tag, Trash2, X,
 } from 'lucide-react'
 import { api, ApiError, cents, errorText, methods, money, type Branch, type CartLine, type Category,
-  type Method, type Product, type Sale, type SaleDetail, type SaleInput, type Shift, type Staff } from './api'
+  type Method, type Product, type Sale, type SaleDetail, type SaleInput, type Shift, type Staff } from '../../shared/api'
 import { demoBalances, demoBranch, demoCart, demoCategories, demoProducts, demoShift } from './demo'
-import { Brand, Notice } from './components'
-import { Dialog, PaymentDialog, ShiftDialog } from './dialogs'
-import { Records } from './Records'
+import { Brand, Notice } from '../../shared/components'
+import { PaymentDialog, ShiftDialog } from './dialogs'
+import { Dialog } from '../../shared/Dialog'
+import { Records } from '../records/Records'
+import { canAccess, Management, managementRoutes } from '../management/Management'
+import { CustomerPicker, type CustomerOption } from './CustomerPicker'
 
-type PendingSale = { key: string; input: SaleInput; cart: CartLine[] }
-type Modal = 'payment' | 'open' | 'close' | 'clear' | 'help' | 'cart' | null
+type PendingSale = { key: string; input: SaleInput; cart: CartLine[]; customer?: CustomerOption | null }
+type Modal = 'payment' | 'open' | 'close' | 'clear' | 'help' | 'cart' | 'customer' | null
 
 function ProductArt({ product, small = false }: { product: Product; small?: boolean }) {
   return <div aria-hidden="true" className={'product-art' + (small ? ' thumb' : '') + (product.art === undefined ? ' generic-art' : '')}
@@ -23,10 +26,11 @@ function ProductArt({ product, small = false }: { product: Product; small?: bool
 }
 
 function Cart({ lines, update, total, subtotal, discount, setDiscount, discountOn, toggleDiscount, currency,
-  locked, checkout, clear, label }: {
+  locked, checkout, clear, label, customer, pickCustomer, discountType, setDiscountType }: {
   lines: CartLine[]; update: (id: string, delta: number) => void; total: number; subtotal: number;
   discount: string; setDiscount: (value: string) => void; discountOn: boolean; toggleDiscount: () => void;
-  currency: string; locked: boolean; checkout: () => void; clear: () => void; label: string
+  discountType: 'FIXED' | 'PERCENT'; setDiscountType: (value: 'FIXED' | 'PERCENT') => void;
+  customer?: CustomerOption | null; pickCustomer?: () => void; currency: string; locked: boolean; checkout: () => void; clear: () => void; label: string
 }) {
   const quantity = lines.reduce((sum, line) => sum + line.quantity, 0)
   return <section className="cart-panel" aria-label="Current sale">
@@ -34,6 +38,8 @@ function Cart({ lines, update, total, subtotal, discount, setDiscount, discountO
       <div><h2>Current sale</h2><p>{quantity} {quantity === 1 ? 'item' : 'items'} in cart</p></div>
       <button className="icon-button discard" aria-label="Clear cart" title="Clear cart" disabled={locked || !lines.length} onClick={clear}><Trash2 size={18} /></button>
     </div>
+    {pickCustomer && <button className="cart-customer" type="button" disabled={locked} onClick={pickCustomer}>
+      <span>{customer ? customer.name : 'Guest customer'}</span><span>{customer ? 'Change' : 'Select customer'}</span></button>}
     <div className="cart-lines">
       {lines.length === 0 ? <div className="cart-empty"><ShoppingBag size={30} strokeWidth={1.35} />
         <strong>Your cart is empty</strong><p>Scan a barcode or choose a product to start.</p></div> :
@@ -48,8 +54,14 @@ function Cart({ lines, update, total, subtotal, discount, setDiscount, discountO
     <div className="cart-footer">
       <button className="discount-button" onClick={toggleDiscount} disabled={locked || !lines.length}><Tag size={16} />
         {discountOn ? 'Remove discount' : 'Add discount'}{discountOn ? <X size={15} /> : <Plus size={15} />}</button>
-      {discountOn && <label className="discount-field">Discount percentage<input type="number" min="0" max="100" step="0.01"
-        value={discount} disabled={locked} onChange={event => setDiscount(event.target.value)} /></label>}
+      {discountOn && <div className="discount-fields"><label className="discount-field">Discount type
+        <select aria-label="Discount type" value={discountType} disabled={locked}
+          onChange={event => setDiscountType(event.target.value === 'FIXED' ? 'FIXED' : 'PERCENT')}>
+          <option value="PERCENT">Percent</option><option value="FIXED">Fixed amount</option>
+        </select></label>
+        <label className="discount-field">{discountType === 'PERCENT' ? 'Percent' : 'Amount'}
+          <input type="number" min="0" max={discountType === 'PERCENT' ? 100 : subtotal} step="0.01"
+            value={discount} disabled={locked} onChange={event => setDiscount(event.target.value)} /></label></div>}
       <div className="total-row muted-row"><span>Subtotal</span><span>{money(subtotal, currency)}</span></div>
       {discountOn && <div className="total-row muted-row"><span>Discount</span><span>−{money(subtotal - total, currency)}</span></div>}
       <div className="total-row total"><span>Total</span><strong>{money(total, currency)}</strong></div>
@@ -65,8 +77,10 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
   const client = useQueryClient()
   const searchRef = useRef<HTMLInputElement>(null)
   const [chosenBranch, setBranch] = useState('')
+  const [customer, selectCustomer] = useState<CustomerOption | null>(null)
   const [cart, setCart] = useState<CartLine[]>(demo ? demoCart : [])
   const [discount, setDiscount] = useState('')
+  const [discountType, setDiscountType] = useState<'FIXED' | 'PERCENT'>('PERCENT')
   const [discountOn, setDiscountOn] = useState(false)
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
@@ -91,7 +105,8 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
   const pendingKey = `shelfsync-sale:${user.id}:${branch?.id}`
   const currency = user.currency
   const cashier = user.role === 'CASHIER'
-  const section = view === 'sales' || view === 'stock' || (view === 'reports' && !cashier) ? view : 'register'
+  const managerRoute = !demo ? managementRoutes.find(route => route.to === view && canAccess(route, user.role)) : undefined
+  const section = managerRoute?.to ?? (view === 'sales' || (view === 'stock' && demo) || (view === 'reports' && !cashier) ? view : 'register')
 
   useEffect(() => {
     if (demo || !branch?.id) return
@@ -101,9 +116,11 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
       const recovered: PendingSale = JSON.parse(raw)
       setPending(recovered)
       setCart(recovered.cart)
+      selectCustomer(recovered.customer ?? null)
       if (recovered.input.discount) {
         setDiscountOn(true)
         setDiscount(String(recovered.input.discount.value))
+        setDiscountType(recovered.input.discount.type)
       }
       setFailure('A sale is awaiting confirmation. Retry it before starting another sale.')
     } catch {
@@ -150,9 +167,12 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
   })
   const shift = demo ? demoTill : shiftQuery.data
   const subtotalCents = cart.reduce((sum, line) => sum + cents(line.product.price) * line.quantity, 0)
-  const discountPercent = discountOn ? Number(discount) : 0
-  const validDiscount = Number.isFinite(discountPercent) && discountPercent >= 0 && discountPercent <= 100
-  const total = (subtotalCents - (validDiscount ? Math.round(subtotalCents * discountPercent / 100) : 0)) / 100
+  const discountValue = discountOn ? Number(discount) : 0
+  const limit = discountType === 'PERCENT' ? 100 : subtotalCents / 100
+  const validDiscount = Number.isFinite(discountValue) && discountValue >= 0 && discountValue <= limit
+    && /^\d+(\.\d{1,2})?$/.test(discount || '0')
+  const discountCents = discountType === 'PERCENT' ? Math.round(subtotalCents * discountValue / 100) : cents(discountValue)
+  const total = (subtotalCents - (validDiscount ? discountCents : 0)) / 100
   const locked = busy || Boolean(pending)
 
   function show(next: Modal) {
@@ -222,15 +242,16 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
     if (!branch || (!demo && shiftQuery.isPending)) return
     if (!shift) { show('open'); return }
     if (!cart.length) return
-    if (!validDiscount || (discountOn && !/^\d{1,3}(\.\d{1,2})?$/.test(discount))) {
-      setFailure('Enter a discount from 0 to 100 with up to two decimals.')
+    if (!validDiscount) {
+      setFailure(discountType === 'PERCENT' ? 'Enter a percentage from 0 to 100 with up to two decimals.'
+        : 'Enter an amount no greater than the subtotal, with up to two decimals.')
       return
     }
     show('payment')
   }
 
   function finishSale(result: SaleDetail) {
-    setCart([]); setDiscount(''); setDiscountOn(false); setPending(null); setModal(null); setFailure('')
+    setCart([]); selectCustomer(null); setDiscount(''); setDiscountOn(false); setPending(null); setModal(null); setFailure('')
     setReceipt(result)
     void client.invalidateQueries({ queryKey: ['shift'] })
     void client.invalidateQueries({ queryKey: ['records'] })
@@ -281,11 +302,11 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
   function takePayment(method: Method, cash?: number) {
     if (!shift) return
     const input: SaleInput = {
-      shiftId: shift.shift.id, method, tendered: cash,
+      shiftId: shift.shift.id, method, tendered: cash, customerId: customer?.id,
       lines: cart.map(({ product, quantity }) => ({ productId: product.id, quantity, expectedPrice: product.price })),
-      ...(discountPercent && { discount: { type: 'PERCENT', value: discountPercent } }),
+      ...(discountValue > 0 && { discount: { type: discountType, value: discountValue } }),
     }
-    void saveSale({ key: crypto.randomUUID(), input, cart })
+    void saveSale({ key: crypto.randomUUID(), input, cart, customer })
   }
 
   async function saveShift(amount: number, note: string) {
@@ -320,13 +341,15 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
 
   const cartProps = {
     lines: cart, update: adjust, total, subtotal: subtotalCents / 100, discount, setDiscount,
-    discountOn, toggleDiscount: () => { setDiscountOn(!discountOn); setDiscount('') }, currency, locked,
+    discountOn, discountType, setDiscountType, toggleDiscount: () => { setDiscountOn(!discountOn); setDiscount('') }, currency, locked,
+    customer, pickCustomer: demo ? undefined : () => show('customer'),
     checkout, clear: () => show('clear'),
     label: pending ? (busy ? 'Checking sale…' : 'Retry same sale') : !shift ? 'Open shift' : 'Take payment',
   }
   const nav = [
     { to: 'register', label: 'Register', icon: ShoppingBag }, { to: 'sales', label: 'Sales history', icon: History },
-    { to: 'stock', label: 'Inventory', icon: Box }, ...(!cashier ? [{ to: 'reports', label: 'Reports', icon: BarChart3 }] : []),
+    ...(!cashier ? [{ to: 'reports', label: 'Reports', icon: BarChart3 }] : []),
+    ...(demo ? [{ to: 'stock', label: 'Inventory', icon: Box }] : managementRoutes.filter(route => canAccess(route, user.role))),
   ]
 
   return <div className="shell">
@@ -361,7 +384,7 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
       </header>
       {logoutError && <div className="workspace-banner"><Notice>{logoutError}</Notice></div>}
       {branches.isError && <div className="workspace-banner"><Notice>{errorText(branches.error)}</Notice></div>}
-      {!demo && branches.isSuccess && !branch && <main className="empty-workspace"><Store size={34} /><h1>No active branch</h1>
+      {!demo && branches.isSuccess && !branch && !managerRoute && <main className="empty-workspace"><Store size={34} /><h1>No active branch</h1>
         <p>Ask the business owner to create a branch or assign you to one.</p></main>}
       {section === 'register' && (branch || demo) && <main className="register-content">
         <section className="catalog">
@@ -406,10 +429,15 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
         <button className="primary mobile-cart" onClick={() => show('cart')}><ShoppingBag size={20} /> View cart
           <strong>{money(total, currency)}</strong><ArrowRight size={19} /></button>
       </main>}
-      {section !== 'register' && branch && <Records section={section} branch={branch} demo={demo}
-        currency={currency} sales={demoSales} balances={balances} userId={user.id} />}
+      {managerRoute && <Management view={managerRoute.to} workspace={{ user, branch, branches: branches.data ?? [] }} />}
+      {!managerRoute && (section === 'sales' || section === 'stock' || section === 'reports') && branch &&
+        <Records section={section} branch={branch} demo={demo} currency={currency} sales={demoSales} balances={balances} user={user} />}
     </div>
     {flash && <div className="toast" role="status"><Check size={17} />{flash}</div>}
+    {modal === 'customer' && <CustomerPicker user={user.id} selected={customer} close={() => show(null)} choose={option => {
+      selectCustomer(option)
+      show(null)
+    }} />}
     {modal === 'cart' && <Dialog title="Cart" close={() => setModal(null)}><Cart {...cartProps} /></Dialog>}
     {modal === 'payment' && <PaymentDialog total={total} currency={currency} busy={busy} failure={failure}
       close={() => show(null)} confirm={takePayment} />}
@@ -417,7 +445,7 @@ export function Register({ user, demo, logout, logoutError }: { user: Staff; dem
       failure={failure} close={() => show(null)} submit={(amount, note) => void saveShift(amount, note)} />}
     {modal === 'clear' && <Dialog title="Clear this cart?" close={() => show(null)}><p>All items and discounts will be removed from the current sale.</p>
       <div className="dialog-actions"><button className="secondary" onClick={() => show(null)}>Keep cart</button>
-        <button className="danger-button" onClick={() => { setCart([]); setDiscountOn(false); setDiscount(''); show(null) }}>Clear cart</button></div></Dialog>}
+        <button className="danger-button" onClick={() => { setCart([]); selectCustomer(null); setDiscountOn(false); setDiscount(''); show(null) }}>Clear cart</button></div></Dialog>}
     {modal === 'help' && <Dialog title="Keyboard shortcuts" close={() => show(null)}>
       <div className="shortcut"><span>Focus product search</span><span><kbd>F2</kbd> <kbd>/</kbd></span></div>
       <div className="shortcut"><span>Add a matching barcode or SKU</span><kbd>Enter</kbd></div>

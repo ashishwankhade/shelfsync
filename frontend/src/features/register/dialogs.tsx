@@ -1,23 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, Banknote, CreditCard, QrCode, Wallet, X } from 'lucide-react'
-import { cents, methods, money, type Method, type Shift } from './api'
-import { Notice } from './components'
-
-export function Dialog({ title, children, close, busy = false }: {
-  title: string; children: ReactNode; close: () => void; busy?: boolean
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = ref.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
-  return <dialog ref={ref} className="dialog" aria-label={title} onCancel={event => { event.preventDefault(); if (!busy) close() }}>
-    <div className="dialog-heading"><h2>{title}</h2>
-      <button className="icon-button" aria-label="Close dialog" disabled={busy} onClick={close}><X size={20} /></button></div>
-    {children}
-  </dialog>
-}
+import { useState, type FormEvent } from 'react'
+import { ArrowRight, Banknote, CreditCard, QrCode, Wallet } from 'lucide-react'
+import { cents, methods, money, type Method, type Shift } from '../../shared/api'
+import { Notice } from '../../shared/components'
+import { Dialog } from '../../shared/Dialog'
 
 const paymentIcons = { CASH: Banknote, CARD: CreditCard, UPI: QrCode, WALLET: Wallet }
 

@@ -69,6 +69,14 @@ class StockOperationsApi {
             """, actor.business(), actor.role(), actor.id(), offset);
     }
 
+    @GetMapping("/transfers/destinations")
+    List<Map<String, Object>> transferDestinations(Authentication auth) {
+        var actor = data.actor(auth);
+        actor.manager();
+        return data.sql.queryForList("SELECT id,name FROM branch WHERE business_id=? AND active ORDER BY name,id",
+            actor.business());
+    }
+
     @GetMapping("/transfers/{id}")
     Map<String, Object> transferDetail(Authentication auth, @PathVariable UUID id) {
         var actor = data.actor(auth);
@@ -191,7 +199,10 @@ class StockOperationsApi {
         actor.manager();
         data.branch(actor, branch);
         return Map.of("purchase", data.one("SELECT * FROM purchase_order WHERE id=? AND branch_id=?", id, branch),
-            "lines", data.sql.queryForList("SELECT * FROM purchase_line WHERE order_id=? ORDER BY product_id", id));
+            "lines", data.sql.queryForList("""
+                SELECT l.*,p.name,p.sku FROM purchase_line l JOIN product p ON p.id=l.product_id
+                WHERE l.order_id=? ORDER BY l.product_id
+                """, id));
     }
 
     @PostMapping("/branches/{branch}/purchases/{id}/receive")
@@ -235,7 +246,10 @@ class StockOperationsApi {
     }
 
     private List<Map<String, Object>> transferLines(UUID id) {
-        return data.sql.queryForList("SELECT * FROM transfer_line WHERE transfer_id=? ORDER BY product_id", id);
+        return data.sql.queryForList("""
+            SELECT l.*,p.name,p.sku FROM transfer_line l JOIN product p ON p.id=l.product_id
+            WHERE l.transfer_id=? ORDER BY l.product_id
+            """, id);
     }
 
     private static List<Quantity> ordered(List<Quantity> lines) {

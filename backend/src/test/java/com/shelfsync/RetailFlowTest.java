@@ -16,18 +16,28 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.web.context.SecurityContextRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @EnabledIfEnvironmentVariable(named="DATABASE_URL", matches=".+")
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties={
-    "server.servlet.session.cookie.secure=false", "shelfsync.provisioning-key=integration-test-provision-key-12345"
+    "server.servlet.session.cookie.secure=false", "shelfsync.provisioning-key=integration-test-provision-key-12345",
+    "shelfsync.google.client-id=test.apps.googleusercontent.com", "shelfsync.google.client-secret=test-placeholder"
 })
 class RetailFlowTest {
     @LocalServerPort int port;
     @Autowired JsonMapper json;
     @Autowired IdentityService identity;
     @Autowired RetailData data;
+    @Autowired GoogleSignIn google;
+    @Autowired SecurityContextRepository contexts;
 
     @Test
     void checkoutReturnAndCloseAreConsistent() {
@@ -222,6 +232,60 @@ class RetailFlowTest {
         Client clerk = cashier(new RetailData.Actor(owner.id(), owner.business(), "OWNER"), branch);
         clerk.request("POST", path + "/preview", payload, null, 403);
         register().client().request("POST", path + "/preview", payload, null, 404);
+    }
+
+    @Test
+    void googleRequiresAnExplicitLinkAndPreservesTheStaffIdentity() throws Exception {
+        Owner owner = register();
+        String email = (String) data.one("SELECT email FROM staff WHERE id=?", owner.id()).get("email");
+        var user = new RetailData.SessionUser(owner.id(), 0);
+        String subject = UUID.randomUUID().toString();
+        try {
+            var request = new MockHttpServletRequest();
+            var response = new MockHttpServletResponse();
+            google.success(request, response, googlePrincipal(subject, email, true));
+            assertEquals("/sign-in?google=unlinked", response.getRedirectedUrl());
+            assertFalse(google.linked(owner.id()));
+
+            var staff = UsernamePasswordAuthenticationToken.authenticated(user, null, List.of());
+            assertEquals(GoogleSignIn.START, google.startLink(staff, request).get("url"));
+            response = new MockHttpServletResponse();
+            google.success(request, response, googlePrincipal(subject, "other@example.test", true));
+            assertEquals("/account?google=link-failed", response.getRedirectedUrl());
+            assertFalse(google.linked(owner.id()));
+
+            google.startLink(staff, request);
+            response = new MockHttpServletResponse();
+            google.success(request, response, googlePrincipal(subject, email, false));
+            assertEquals("/account?google=link-failed", response.getRedirectedUrl());
+            assertFalse(google.linked(owner.id()));
+
+            google.startLink(staff, request);
+            response = new MockHttpServletResponse();
+            google.success(request, response, googlePrincipal(subject, email, true));
+            assertEquals("/account?google=linked", response.getRedirectedUrl());
+            assertTrue(google.linked(owner.id()));
+
+            request = new MockHttpServletRequest();
+            response = new MockHttpServletResponse();
+            google.success(request, response, googlePrincipal(subject, email, true));
+            assertEquals("/register", response.getRedirectedUrl());
+            assertEquals(user, contexts.loadDeferredContext(request).get().getAuthentication().getPrincipal());
+
+            data.sql.update("UPDATE staff SET active=false WHERE id=?", owner.id());
+            response = new MockHttpServletResponse();
+            google.success(new MockHttpServletRequest(), response, googlePrincipal(subject, email, true));
+            assertEquals("/sign-in?google=unlinked", response.getRedirectedUrl());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private static UsernamePasswordAuthenticationToken googlePrincipal(String subject, String email, boolean verified) {
+        var now = java.time.Instant.now();
+        var token = new OidcIdToken("test", now, now.plusSeconds(300),
+            java.util.Map.of("sub", subject, "email", email, "email_verified", verified));
+        return UsernamePasswordAuthenticationToken.authenticated(new DefaultOidcUser(List.of(), token), null, List.of());
     }
 
     private Client cashier(RetailData.Actor owner, String branch) {

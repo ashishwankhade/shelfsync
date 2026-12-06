@@ -77,7 +77,8 @@ class InventoryApi {
         data.branch(actor, branch);
         if (offset < 0) throw bad("Invalid offset");
         return data.sql.queryForList("""
-            SELECT m.*,s.name AS actor_name FROM stock_movement m JOIN staff s ON s.id=m.actor_id
+            SELECT m.*,s.name AS actor_name,p.name AS product_name,p.sku
+            FROM stock_movement m JOIN staff s ON s.id=m.actor_id JOIN product p ON p.id=m.product_id
             WHERE m.branch_id=? AND (CAST(? AS uuid) IS NULL OR m.product_id=?)
             ORDER BY m.created_at DESC,m.id LIMIT 100 OFFSET ?
             """, branch, productId, productId, offset);

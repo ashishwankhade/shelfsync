@@ -1,21 +1,23 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3, Box, ChevronRight, Printer, ReceiptText } from 'lucide-react'
-import { api, errorText, methods, money, type Branch, type Report, type Sale, type Stock } from './api'
-import { demoProducts } from './demo'
-import { Notice } from './components'
+import { api, errorText, methods, money, type Branch, type Report, type Sale, type Staff, type Stock } from '../../shared/api'
+import { demoProducts } from '../register/demo'
+import { Notice } from '../../shared/components'
+import { SaleDetails } from './SaleDetails'
 
-export function Records({ section, branch, demo, currency, sales, balances, userId }: {
+export function Records({ section, branch, demo, currency, sales, balances, user }: {
   section: 'sales' | 'stock' | 'reports'; branch: Branch; demo: boolean; currency: string;
-  sales: Sale[]; balances: Record<string, number>; userId: string
+  sales: Sale[]; balances: Record<string, number>; user: Staff
 }) {
+  const [viewing, setViewing] = useState<string | null>(null)
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: branch.zone, year: 'numeric', month: '2-digit', day: '2-digit' })
     .format(new Date())
   const [state, setState] = useState({ section, offset: 0, low: false, receipt: '', date: today })
   const filters = state.section === section ? state : { section, offset: 0, low: false, receipt: '', date: today }
   const root = '/branches/' + branch.id
   const query = useQuery<Sale[] | Stock[] | Report[]>({
-    queryKey: ['records', userId, branch.id, section, filters],
+    queryKey: ['records', user.id, branch.id, section, filters],
     queryFn: () => {
       if (section === 'sales') return api<Sale[]>(root + '/sales?' + new URLSearchParams({
         offset: String(filters.offset), ...(filters.receipt && { receipt: filters.receipt }),
@@ -59,9 +61,10 @@ export function Records({ section, branch, demo, currency, sales, balances, user
     {rows.length > 0 && <div className="table-wrap">
       {section === 'sales' && <table><thead><tr><th>Receipt</th><th>Date</th><th>Payment</th><th>Total</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{(rows as Sale[]).map(row => <tr key={row.id}><td><strong>#{row.receipt}</strong></td><td>{row.business_date}</td>
-          <td>{methods[row.method]}</td><td>{money(row.total, row.currency)}</td><td>{!demo &&
-            <a className="secondary" target="_blank" rel="noreferrer" href={'/api/v1' + root + '/sales/' + row.id + '/receipt'}><Printer size={16} /> Receipt</a>}
-          </td></tr>)}</tbody></table>}
+          <td>{methods[row.method]}</td><td>{money(row.total, row.currency)}</td><td>{!demo && <div className="row-actions">
+            <button className="secondary" onClick={() => setViewing(row.id)}>View sale</button>
+            <a className="secondary" target="_blank" rel="noreferrer" href={'/api/v1' + root + '/sales/' + row.id + '/receipt'}><Printer size={16} /> Receipt</a>
+          </div>}</td></tr>)}</tbody></table>}
       {section === 'stock' && <table><thead><tr><th>Product</th><th>SKU</th><th>In stock</th><th>Threshold</th><th>Status</th></tr></thead>
         <tbody>{(rows as Stock[]).map(row => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.sku}</td>
           <td>{row.quantity}</td><td>{row.threshold}</td><td><span className={'stock-status' + (row.low_stock ? ' low' : '')}>{row.low_stock ? 'Low stock' : 'In stock'}</span></td></tr>)}</tbody></table>}
@@ -79,5 +82,6 @@ export function Records({ section, branch, demo, currency, sales, balances, user
       <button className="secondary" disabled={rows.length < 100}
         onClick={() => setState({ ...filters, offset: filters.offset + 100 })}>Next <ChevronRight size={16} /></button>
     </div>}
+    {viewing && <SaleDetails key={viewing} workspace={{ user, branch, branches: [branch] }} branch={branch} id={viewing} close={() => setViewing(null)} />}
   </main>
 }
