@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/shelfsync}
+    username: ${DATABASE_USER:shelfsync}
+    password: ${DATABASE_PASSWORD:shelfsync-local}
+  mvc:
+    problemdetails:
+      enabled: true
+server:
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${COOKIE_SECURE:true}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+shelfsync:
+  cashier-discount-limit: ${CASHIER_DISCOUNT_LIMIT:10}
+  provisioning-key: ${PROVISIONING_KEY:}
+  public-url: ${PUBLIC_URL:http://localhost:8080}
+  mail-from: ${MAIL_FROM:shelfsync@localhost}
