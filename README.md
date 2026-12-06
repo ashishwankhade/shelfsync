@@ -44,6 +44,7 @@ List endpoints that accept an `offset` return up to 100 records at a time.
 | Returns | `POST /branches/{branch}/sales/{sale}/returns`, `GET /branches/{branch}/sales/{sale}/returns/{id}` |
 | Customers | `GET/POST /customers`, `PUT /customers/{id}`, `GET /customers/{id}/sales` |
 | Transfers | `GET/POST /transfers`, `GET /transfers/{id}`, `POST /transfers/{id}/{dispatch,receive}` |
+| Catalog import | `POST /branches/{branch}/catalog-imports/preview`, `POST /branches/{branch}/catalog-imports` |
 | Stock counts | `GET/POST /branches/{branch}/stock-counts`, `GET /branches/{branch}/stock-counts/{id}`, `POST /branches/{branch}/stock-counts/{id}/review?decision=POSTED` or `decision=REJECTED` |
 | Purchasing | `GET/POST /suppliers`, `PUT /suppliers/{id}`, `GET/POST /branches/{branch}/purchases`, `GET /branches/{branch}/purchases/{id}`, `POST /branches/{branch}/purchases/{id}/receive` |
 | Reporting | `GET /reports/sales`, `GET /reports/top-products`, `GET /audit`, `GET /branches/{branch}/stock?low=true` |
@@ -68,6 +69,16 @@ Example sale body:
 
 Use the actual shift and product IDs from the target branch. Select `CASH`, `CARD`, `UPI`, or `WALLET`. CARD, UPI, and WALLET are payment records for funds handled outside ShelfSync. The pilot limits cashier discounts to 10% by default. Set `CASHIER_DISCOUNT_LIMIT` to configure the percentage. The sale and return routes require a new key per intended operation and the same key and input on retry. Purchase deliveries use an order-scoped delivery reference.
 
+## Import a catalog and opening stock
+
+Owners can use the [CSV template](backend/examples/catalog-import.csv) to prepare a file with up to 250 products. Use the headers in the order shown and keep barcode cells formatted as text so leading zeros survive export. Prices use a decimal point and up to two decimal places. An empty opening quantity imports the product without initializing stock. A zero quantity initializes a zero balance.
+
+1. Send `{"csv":"<CSV contents>"}` to `POST /branches/{branch}/catalog-imports/preview`. Review the row errors and counts. Preview makes no database changes.
+2. Send the same CSV and the returned `digest` to `POST /branches/{branch}/catalog-imports`. ShelfSync revalidates it in one transaction. Retrying the same file for the same branch returns the existing import record.
+3. Check the branch stock and movement history. Positive opening quantities have an opening movement linked to the import. Existing products can be reused in a new branch if their catalog fields match. Use normal catalog edits and stock adjustments for existing data.
+
+The template defines ShelfSync's input format. Map RetailFlow fields to these columns before importing.
+
 ## Verify
 
 Point the test suite at a dedicated PostgreSQL database. The HTTP tests apply Flyway migrations and write isolated test tenants.
@@ -77,8 +88,8 @@ cd backend
 DATABASE_URL=jdbc:postgresql://localhost:5432/shelfsync ./mvnw verify
 ```
 
-The tests cover tenant and branch permissions, sale replays, concurrent last-unit checkout, receipt history, partial-return limits, cash reconciliation, purchase delivery replay, branch transfer replay, and rejection of stale stock counts. GitHub Actions supplies its own PostgreSQL database.
+The tests cover tenant and branch permissions, sale replays, concurrent last-unit checkout, receipt history, partial-return limits, cash reconciliation, purchase delivery replay, branch transfer replay, rejection of stale stock counts, and catalog import preview, replay, and permission checks. GitHub Actions supplies its own PostgreSQL database.
 
 ## Release scope
 
-Pilot checkout assumes an online register, unit quantities, a general printable receipt, and one recorded tender. Confirm tax, invoice numbering, return policy, and printer requirements for the first market before using it for live sales. Taxes and statutory invoice formatting are pending. Later work includes integrated payments and split tender, loyalty, automatic SaaS billing and platform administration, bulk imports and a scanner interface, weighted goods and batch/expiry, offline sales, and advanced analytics. There is no frontend in this backend delivery.
+Pilot checkout assumes an online register, unit quantities, a general printable receipt, and one recorded tender. Confirm tax, invoice numbering, return policy, and printer requirements for the first market before using it for live sales. Taxes and statutory invoice formatting are pending. Later work includes integrated payments and split tender, loyalty, automatic SaaS billing and platform administration, automated RetailFlow export mapping and a scanner interface, weighted goods and batch/expiry, offline sales, and advanced analytics. There is no frontend in this backend delivery.

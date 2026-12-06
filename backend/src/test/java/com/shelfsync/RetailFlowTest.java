@@ -179,6 +179,51 @@ class RetailFlowTest {
         assertEquals(2, owner.request("GET", destinationRoot + "/stock", null, null, 200).get(0).get("quantity").asInt());
     }
 
+    @Test
+    void catalogImportPreviewsConflictsAndPostsOpeningStockOnce() {
+        var owner = register();
+        String branch = createBranch(owner.client(), "IMPORT");
+        String second = createBranch(owner.client(), "NEXT");
+        String path = "/branches/" + branch + "/catalog-imports";
+        String header = "sku,name,barcode,category,price,opening_quantity\n";
+        String csv = header + "APPLE,\"Apple, green\",00042,Produce,5.25,12\nPEAR,Pear,,Produce,7,";
+        String payload = json.writeValueAsString(java.util.Map.of("csv", csv));
+        var preview = owner.client().request("POST", path + "/preview", payload, null, 200);
+        assertEquals(2, preview.get("productsToCreate").asInt());
+        assertEquals(1, preview.get("openingBalancesToCreate").asInt());
+        assertTrue(preview.get("errors").isEmpty());
+        assertTrue(owner.client().request("GET", "/products", null, null, 200).isEmpty());
+
+        String importBody = json.writeValueAsString(java.util.Map.of("csv", csv, "digest", preview.get("digest").asText()));
+        var applied = owner.client().request("POST", path, importBody, null, 200);
+        assertEquals(applied, owner.client().request("POST", path, importBody, null, 200));
+        var balances = owner.client().request("GET", "/branches/" + branch + "/stock", null, null, 200);
+        assertEquals(1, balances.size());
+        assertEquals(12, balances.get(0).get("quantity").asInt());
+        assertEquals("00042", balances.get(0).get("barcode").asText());
+        var movements = owner.client().request("GET", "/branches/" + branch + "/stock/movements", null, null, 200);
+        assertEquals(applied.get("id"), movements.get(0).get("source_id"));
+
+        String invalid = csv + "\nOTHER,Other,00042,,1,1";
+        var conflict = owner.client().request("POST", path + "/preview",
+            json.writeValueAsString(java.util.Map.of("csv", invalid)), null, 200);
+        assertEquals(2, conflict.get("errors").size());
+        owner.client().request("POST", path, json.writeValueAsString(java.util.Map.of(
+            "csv", invalid, "digest", conflict.get("digest").asText())), null, 409);
+        owner.client().request("POST", path, json.writeValueAsString(java.util.Map.of(
+            "csv", invalid, "digest", preview.get("digest").asText())), null, 400);
+        assertTrue(owner.client().request("GET", "/products?q=OTHER", null, null, 200).isEmpty());
+
+        String nextPath = "/branches/" + second + "/catalog-imports";
+        var next = owner.client().request("POST", nextPath, importBody, null, 200);
+        assertEquals(0, next.get("products_created").asInt());
+        assertEquals(1, next.get("opening_balances_created").asInt());
+
+        Client clerk = cashier(new RetailData.Actor(owner.id(), owner.business(), "OWNER"), branch);
+        clerk.request("POST", path + "/preview", payload, null, 403);
+        register().client().request("POST", path + "/preview", payload, null, 404);
+    }
+
     private Client cashier(RetailData.Actor owner, String branch) {
         String mail = UUID.randomUUID() + "@example.test";
         var invite = identity.invite(owner, mail, "Cashier", IdentityService.Role.CASHIER, List.of(UUID.fromString(branch)));
